@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tiny Rails Tracker</title>
+<meta name="theme-color" content="#14213a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: timetable board — sticky header with route tabs, KPI strip, then panels in a 2-col grid that stacks on phones */
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --ink:#14213a; --muted:#5d6b82; --line:#d6dde7;
+  --accent:#e08a12; --accent-ink:#ffffff; --track:#e4e9f0; --rail:#1f4f8a;
+  --good:#2f8a4e; --warn:#c2731a; --bad:#b83a3a;
+  --f-display:"Space Grotesk",system-ui,sans-serif; --f-body:"Inter",system-ui,sans-serif; --f-num:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0d1524; --panel:#152036; --ink:#e7edf7; --muted:#93a1b8; --line:#26334c;
+  --accent:#f2a33a; --accent-ink:#1a1206; --track:#22304a; --rail:#6aa2e8;
+  --good:#5cc07f; --warn:#e9a44a; --bad:#ec7a7a; color-scheme:dark}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.45}
+[hidden]{display:none!important}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 calc(48px + env(safe-area-inset-bottom,0px))}
+header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
+.hbar{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px;display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.brand{font-family:var(--f-display);font-weight:700;font-size:18px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+.sync{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;text-decoration:none}
+.sync i{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+.sync.ok i{background:var(--good)} .sync.busy i{background:var(--accent)} .sync.err i{background:var(--bad)} .sync.err{color:var(--bad)}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+nav a{font-family:var(--f-display);font-weight:600;font-size:13px;color:var(--muted);text-decoration:none;padding:7px 11px;border-radius:8px}
+nav a[aria-current="page"]{background:var(--ink);color:var(--panel)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.banner{margin-top:14px;background:var(--panel);border:1px solid var(--accent);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+h2{font-family:var(--f-display);font-size:15px;font-weight:600;margin:0 0 12px;letter-spacing:-.005em;text-wrap:balance}
+h3{font-family:var(--f-display);font-size:14px;margin:0 0 8px}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:16px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.kpi .v{font-family:var(--f-num);font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:12px;color:var(--muted)}
+.kpi.hero{border-color:var(--rail)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.panel.wide{grid-column:1/-1}
+.bar{height:8px;background:var(--track);border-radius:4px;overflow:hidden;display:block}
+.bar>i{display:block;height:100%;background:var(--rail);border-radius:4px}
+.bar.done>i{background:var(--good)}
+.meterhead{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.dl{display:grid;grid-template-columns:1fr auto;gap:8px 16px;margin:0}
+.dl dt{color:var(--muted)}
+.dl dd{margin:0;text-align:right;font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.edit{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:end}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}
+input[type=number]{font-family:var(--f-num);width:110px}
+input.wide{width:100%}
+button,.btn{font:inherit;font-weight:600;font-size:13px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 12px;cursor:pointer;text-decoration:none;display:inline-block}
+button.pri,.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.ghost{background:transparent}
+button.danger{color:var(--bad);border-color:var(--bad);background:transparent}
+button:disabled{opacity:.5;cursor:not-allowed}
+.chart{width:100%;overflow-x:auto}
+.chart svg{display:block;width:100%;height:auto;min-width:520px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rank li{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center}
+.rank .n{color:var(--muted);font-family:var(--f-num);font-size:12px}
+.linkbtn{all:unset;cursor:pointer;color:inherit}
+.linkbtn:hover{text-decoration:underline}
+.linkbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.regions{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
+.region h3{display:flex;justify-content:space-between;gap:8px}
+.secrow{display:grid;grid-template-columns:20px 84px 1fr 44px;gap:8px;align-items:center;font-size:12px;padding:3px 0}
+.secrow input{margin:0;width:16px;height:16px;accent-color:var(--rail)}
+.secrow .linkbtn{color:var(--muted)}
+.secrow.locked .bar{opacity:.45}
+.secrow.locked .linkbtn{text-decoration:line-through;text-decoration-color:var(--line)}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:16px 0 10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.chip .c{font-family:var(--f-num);font-weight:500;opacity:.75;margin-left:4px}
+.chip.locked{border-style:dashed;color:var(--muted)}
+.chip.locked[aria-pressed="true"]{color:var(--panel)}
+.list{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.row{border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.rowhead{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(90px,1.2fr) 92px;gap:12px;align-items:center;padding:10px 14px}
+.rowhead:hover{background:var(--bg)}
+.rowhead:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.city{font-weight:600;overflow-wrap:anywhere}
+.city small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.item{color:var(--muted);overflow-wrap:anywhere}
+.qty{text-align:right;font-family:var(--f-num);font-variant-numeric:tabular-nums;font-size:13px}
+.pill{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted);margin-left:6px;vertical-align:1px}
+.pill.ok{color:var(--good);border-color:var(--good)}
+.pill.lock{color:var(--warn);border-color:var(--warn)}
+.pill.fix{color:var(--rail);border-color:var(--rail)}
+.editor{padding:4px 14px 14px;display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.row.isdone .city{color:var(--muted)}
+.row.islocked .rowhead{opacity:.6}
+@media (max-width:620px){.rowhead{grid-template-columns:minmax(0,1fr) 84px;gap:6px 10px}.rowhead .item{grid-column:1}.rowhead .bar{grid-column:1/-1}.rowhead .qty{grid-row:1;grid-column:2}}
+.empty{padding:28px 16px;text-align:center;color:var(--muted)}
+.tablewrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;background:var(--panel)}
+th:first-child,td:first-child,td.l{text-align:left}
+td{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+td:first-child,td.l{font-family:var(--f-body)}
+td.l{white-space:normal;min-width:180px;color:var(--muted);font-size:12px}
+.z{color:var(--muted);opacity:.5}
+.day{margin-top:14px}
+.dayhead{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:6px 0;border-bottom:2px solid var(--line)}
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.log li{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.log li:first-child{border-top:0}
+.log li.removed{opacity:.45}
+.log li.removed .what{text-decoration:line-through}
+.log time{font-family:var(--f-num);font-size:12px;color:var(--muted)}
+.log .what{min-width:0;overflow-wrap:anywhere}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:10px;font-size:13px;z-index:20;max-width:calc(100% - 32px)}
+.muted{color:var(--muted)}
+.note{font-size:12px;color:var(--muted);margin-top:10px}
+.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.confirm{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:10px;border:1px solid var(--bad);border-radius:8px}
+code{font-family:var(--f-num);font-size:12px;background:var(--bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:no-preference){.bar>i{transition:width .3s ease}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hbar">
+    <div class="brand">
+      <svg width="28" height="20" viewBox="0 0 28 20" aria-hidden="true"><rect x="1" y="2" width="18" height="11" rx="2" fill="var(--rail)"/><rect x="19" y="6" width="8" height="7" rx="1.5" fill="var(--accent)"/><rect x="4" y="5" width="5" height="4" rx="1" fill="var(--panel)"/><rect x="11" y="5" width="5" height="4" rx="1" fill="var(--panel)"/><circle cx="6" cy="15.5" r="2.5" fill="var(--ink)"/><circle cx="15" cy="15.5" r="2.5" fill="var(--ink)"/><circle cx="23" cy="15.5" r="2.5" fill="var(--ink)"/><rect x="0" y="18.5" width="28" height="1.5" fill="var(--muted)"/></svg>
+      Tiny Rails Tracker
+    </div>
+    <a href="#sync" id="syncBadge" class="sync"><i></i><span>Só neste dispositivo</span></a>
+    <nav aria-label="Secções">
+      <a href="#painel" data-view="painel">Painel</a>
+      <a href="#registar" data-view="registar">Registar</a>
+      <a href="#recursos" data-view="recursos">Recursos</a>
+      <a href="#historico" data-view="historico">Histórico</a>
+      <a href="#sync" data-view="sync">Sincronizar</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="banner"></div>
+  <section id="v-painel"><p class="empty">A carregar o catálogo de cidades…</p></section>
+  <section id="v-registar" hidden></section>
+  <section id="v-recursos" hidden></section>
+  <section id="v-historico" hidden></section>
+  <section id="v-sync" hidden></section>
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+(function(){
+"use strict";
+/* =========================================================
+   Modelo de dados (um único ficheiro JSON, guardado no browser e num Gist privado):
+   { v:2,
+     log:[{i:id, t:epoch ms, s:secção, c:cidade, d:quantidade (+/-), k?:"fix"}],   // cada registo, para sempre
+     rm:{id:epoch ms},                    // registos anulados (ficam visíveis no histórico, riscados)
+     un:{secção:{v:true|false, t:ms}},    // zonas desbloqueadas
+     set:{capacity, objective, t},
+     ep: momento do último "recomeçar do zero" (o mais recente apaga o progresso antigo em todos os dispositivos) }
+   O progresso de cada cidade é a soma dos registos não anulados. Dois dispositivos
+   fundem-se sem perder nada: os registos juntam-se pelo id.
+   ========================================================= */
+const FILE="tinyrails-progress.json";
+const LS={state:"tr.state.v2",token:"tr.gh.token",gist:"tr.gh.gist",last:"tr.gh.last"};
+const TIERS=[1000,350,150,50,25];
+const API="https://api.github.com";
+
+const S={cat:null,byKey:new Map(),state:emptyState(),derived:null,
+  reg:{region:null,section:null,q:"",pending:true,open:null},res:{sort:"availLeft",dir:-1,q:""},
+  hist:{q:"",limit:30},sync:{status:"local",msg:"",busy:false,pending:false,lastOk:0},confirmReset:false};
+
+function emptyState(ep){return{v:2,ep:ep||0,log:[],rm:{},un:{},set:{capacity:615,objective:"",t:0}}}
+const $=s=>document.querySelector(s);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>Number.isFinite(n)?Math.round(n).toLocaleString("pt-PT"):"—";
+const fmt1=n=>Number.isFinite(n)?n.toLocaleString("pt-PT",{maximumFractionDigits:1,minimumFractionDigits:1}):"—";
+const fmt2=n=>Number.isFinite(n)?n.toLocaleString("pt-PT",{maximumFractionDigits:2,minimumFractionDigits:2}):"—";
+const pct=n=>Number.isFinite(n)?(n*100).toLocaleString("pt-PT",{maximumFractionDigits:1,minimumFractionDigits:1})+"%":"—";
+const pad=n=>String(n).padStart(2,"0");
+const dayKey=d=>{d=new Date(d);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+const parseDay=k=>{const[a,b,c]=k.split("-").map(Number);return new Date(a,b-1,c)};
+const fmtDate=k=>{const d=typeof k==="string"?parseDay(k):k;return d.toLocaleDateString("pt-PT",{day:"2-digit",month:"short",year:"numeric"})};
+const fmtTime=t=>new Date(t).toLocaleTimeString("pt-PT",{hour:"2-digit",minute:"2-digit"});
+const secLabel=id=>id.replace(/_/g," ");
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,2800)}
+
+/* ---------- estado: normalizar, fundir, guardar ---------- */
+function normalize(x){
+  const s=emptyState();if(!x||typeof x!=="object")return s;
+  s.ep=Number.isFinite(x.ep)?x.ep:0;
+  if(Array.isArray(x.log))s.log=x.log.filter(e=>e&&typeof e.i==="string"&&Number.isFinite(e.t)&&typeof e.s==="string"&&typeof e.c==="string"&&Number.isFinite(e.d))
+    .map(e=>{const o={i:e.i,t:e.t,s:e.s,c:e.c,d:Math.round(e.d)};if(e.k==="fix")o.k="fix";return o});
+  if(x.rm&&typeof x.rm==="object")for(const[k,v]of Object.entries(x.rm))if(Number.isFinite(v))s.rm[k]=v;
+  if(x.un&&typeof x.un==="object")for(const[k,v]of Object.entries(x.un))if(v&&Number.isFinite(v.t))s.un[k]={v:!!v.v,t:v.t};
+  if(x.set&&typeof x.set==="object")s.set={capacity:Math.max(1,Math.round(Number(x.set.capacity)||615)),objective:/^\d{4}-\d{2}-\d{2}$/.test(x.set.objective||"")?x.set.objective:"",t:Number(x.set.t)||0};
+  s.log.sort((a,b)=>a.t-b.t||(a.i<b.i?-1:1));return s;
+}
+function merge(a,b){
+  if((a.ep||0)!==(b.ep||0))return (a.ep||0)>(b.ep||0)?a:b; // um "recomeçar do zero" mais recente ganha
+  const out=emptyState(a.ep);const seen=new Map();for(const e of a.log.concat(b.log))if(!seen.has(e.i))seen.set(e.i,e);
+  out.log=[...seen.values()].sort((x,y)=>x.t-y.t||(x.i<y.i?-1:1));
+  out.rm=Object.assign({},b.rm,a.rm);
+  for(const k of new Set([...Object.keys(a.un),...Object.keys(b.un)])){const x=a.un[k],y=b.un[k];out.un[k]=!x?y:!y?x:(x.t>=y.t?x:y)}
+  out.set=(a.set.t||0)>=(b.set.t||0)?a.set:b.set;return out;
+}
+const sameState=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function saveLocal(){lsSet(LS.state,JSON.stringify(S.state))}
+function commit(mutator,msg){mutator(S.state);S.state=normalize(S.state);saveLocal();S.derived=null;render();if(msg)toast(msg);schedulePush()}
+
+/* ---------- valores derivados ---------- */
+function derive(){
+  if(S.derived)return S.derived;
+  const done=new Map();const live=[];
+  for(const e of S.state.log){if(S.state.rm[e.i])continue;live.push(e);const k=e.s+"|"+e.c;done.set(k,(done.get(k)||0)+e.d)}
+  const days=new Map();for(const e of live){const k=dayKey(e.t);days.set(k,(days.get(k)||0)+e.d)}
+  return S.derived={done,days,live};
+}
+const unlocked=sec=>!!(S.state.un[sec]&&S.state.un[sec].v);
+function cityDone(c){const v=derive().done.get(c.key)||0;return Math.max(0,Math.min(c.req,v))}
+
+function compute(){
+  const cat=S.cat;let done=0,req=0,availLeft=0,availDone=0,nDone=0;
+  const items={},secs={},regions={};
+  for(const c of cat.cities){const d=cityDone(c);const left=c.req-d;const av=unlocked(c.sec);
+    done+=d;req+=c.req;if(left<=0)nDone++;if(av){availLeft+=left;availDone+=d}
+    const it=items[c.item]||(items[c.item]={item:c.item,done:0,req:0,left:0,availLeft:0,tiers:{},producers:[]});
+    it.done+=d;it.req+=c.req;it.left+=left;if(av){it.availLeft+=left;if(left>0)it.tiers[c.req]=(it.tiers[c.req]||0)+1}
+    const s=secs[c.sec]||(secs[c.sec]={id:c.sec,region:c.region,section:c.section,done:0,req:0,left:0,n:0,nDone:0,farm:0,av});
+    s.done+=d;s.req+=c.req;s.left+=left;s.n++;if(left<=0)s.nDone++;
+  }
+  for(const[sec,item]of cat.produces){if(items[item]){items[item].producers.push(sec);if(secs[sec]&&secs[sec].av)secs[sec].farm+=items[item].availLeft}}
+  for(const s of Object.values(secs)){const r=regions[s.region]||(regions[s.region]={name:s.region,done:0,req:0,secs:[]});r.done+=s.done;r.req+=s.req;r.secs.push(s)}
+  const dayVals=[...derive().days.entries()].filter(([,v])=>v>0).sort((a,b)=>a[0]<b[0]?-1:1);
+  const sum=dayVals.reduce((a,b)=>a+b[1],0);const avg=dayVals.length?sum/dayVals.length:NaN;const max=dayVals.length?Math.max(...dayVals.map(d=>d[1])):NaN;
+  const today=dayKey(Date.now());const todayVal=derive().days.get(today)||0;
+  const cap=S.state.set.capacity;const obj=S.state.set.objective;
+  const daysLeft=obj?Math.round((parseDay(obj)-parseDay(today))/864e5):NaN;
+  const dailyNeed=daysLeft>0?availLeft/daysLeft:NaN;
+  const daysToFinish=avg>0&&availLeft>0?Math.ceil(availLeft/avg):NaN;
+  const finish=Number.isFinite(daysToFinish)?new Date(parseDay(today).getTime()+daysToFinish*864e5):null;
+  const nUnlocked=Object.values(secs).filter(s=>s.av).length;
+  return{done,req,left:req-done,availLeft,availDone,availPct:availDone+availLeft?availDone/(availDone+availLeft):NaN,pct:done/req,items,secs,regions,dayVals,avg,max,today,todayVal,cap,daysLeft,dailyNeed,daysToFinish,finish,nCities:cat.cities.length,nDone,nUnlocked,nSecs:Object.keys(secs).length};
+}
+
+/* ---------- vistas ---------- */
+const VIEWS=["painel","registar","recursos","historico","sync"];
+function view(){const v=(location.hash||"#painel").slice(1);return VIEWS.includes(v)?v:"painel"}
+function render(){
+  renderSyncBadge();if(!S.cat)return;const v=view();
+  document.querySelectorAll("nav a").forEach(a=>a.setAttribute("aria-current",a.dataset.view===v?"page":"false"));
+  for(const k of VIEWS)$("#v-"+k).hidden=k!==v;
+  const m=compute();renderBanner(m,v);
+  ({painel:renderPainel,registar:renderRegistar,recursos:renderRecursos,historico:renderHistorico,sync:renderSync})[v](m);
+}
+function renderBanner(m,v){
+  const b=$("#banner");
+  if(v!=="sync"&&!lsGet(LS.token)){b.innerHTML=`<div class="banner"><span>O progresso está guardado só neste browser. Liga o GitHub para o ter em todos os dispositivos.</span><a class="btn pri" href="#sync">Ligar o GitHub</a></div>`;return}
+  if(v==="painel"&&m.nUnlocked===0){b.innerHTML=`<div class="banner"><span>Começa por marcar as zonas que já tens desbloqueadas no jogo, em <strong>Zonas desbloqueadas</strong> no fim desta página.</span><button id="toZonas">Ver zonas</button></div>`;return}
+  b.innerHTML="";
+}
+document.addEventListener("click",e=>{if(e.target&&e.target.id==="toZonas"){const z=$("#zonas");if(z)z.scrollIntoView({behavior:"smooth"})}});
+function renderSyncBadge(){
+  const a=$("#syncBadge");const s=S.sync;const has=!!lsGet(LS.token);
+  let cls="sync",txt="Só neste dispositivo";
+  if(has){if(s.busy){cls+=" busy";txt="A sincronizar…"}else if(s.status==="error"){cls+=" err";txt="Erro de sincronização"}else if(s.pending){cls+=" busy";txt="Por sincronizar"}else if(s.lastOk){cls+=" ok";txt="Sincronizado "+fmtTime(s.lastOk)}else{txt="A ligar…"}}
+  a.className=cls;a.querySelector("span").textContent=txt;
+}
+
+function niceStep(max){const raw=max/4;const p=Math.pow(10,Math.floor(Math.log10(raw||1)));const n=raw/p;return(n<=1?1:n<=2?2:n<=5?5:10)*p}
+function fmtK(v){return v>=1000?(v/1000).toLocaleString("pt-PT",{maximumFractionDigits:0})+"k":fmt(v)}
+function bars(dayVals,avg){
+  const data=dayVals.slice(-60);if(!data.length)return'<div class="empty">Ainda não há entregas. Cada entrega que registares soma ao total do dia e aparece aqui.</div>';
+  const W=760,H=220,L=48,R=10,T=12,B=28;const max=Math.max(...data.map(d=>d[1]),avg||0,1);
+  const step=niceStep(max);const top=Math.ceil(max/step)*step;const y=v=>T+(H-T-B)*(1-v/top);
+  const bw=(W-L-R)/Math.max(data.length,8);let g="";const today=dayKey(Date.now());
+  for(let t=0;t<=top;t+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end" font-size="10" fill="var(--muted)" font-family="JetBrains Mono,monospace">${esc(fmt(t))}</text>`;
+  data.forEach(([k,v],i)=>{const x=L+i*bw+bw*.15,h=Math.max(0,y(0)-y(v));g+=`<rect x="${x.toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw*.7).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${k===today?"var(--accent)":"var(--rail)"}"><title>${esc(fmtDate(k))}: ${esc(fmt(v))}</title></rect>`});
+  const every=Math.ceil(data.length/8);data.forEach(([k],i)=>{if(i%every===0){const d=parseDay(k);g+=`<text x="${(L+i*bw+bw/2).toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="var(--muted)">${pad(d.getDate())}/${pad(d.getMonth()+1)}</text>`}});
+  if(avg>0)g+=`<line x1="${L}" x2="${W-R}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--accent)" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+  return`<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Entregas por dia">${g}</svg></div><div class="legend"><span><i style="background:var(--rail)"></i>Entregas do dia</span><span><i style="background:var(--accent)"></i>Hoje · tracejado: média diária</span></div>`;
+}
+function cumul(dayVals,total){
+  if(dayVals.length<2)return'<div class="empty">O gráfico acumulado aparece a partir de dois dias com entregas.</div>';
+  const W=760,H=200,L=56,R=12,T=12,B=28;let acc=0;const pts=dayVals.map(([k,v])=>[k,acc+=v]);
+  const t0=parseDay(pts[0][0]).getTime(),t1=parseDay(pts[pts.length-1][0]).getTime();const span=Math.max(1,t1-t0);
+  const x=t=>L+(W-L-R)*((t-t0)/span);const step=niceStep(total);const top=Math.ceil(total/step)*step;const y=v=>T+(H-T-B)*(1-v/top);
+  let g="";for(let t=0;t<=top;t+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end" font-size="10" fill="var(--muted)" font-family="JetBrains Mono,monospace">${esc(fmtK(t))}</text>`;
+  g+=`<line x1="${L}" x2="${W-R}" y1="${y(total)}" y2="${y(total)}" stroke="var(--good)" stroke-dasharray="4 4"/><text x="${W-R}" y="${y(total)-5}" text-anchor="end" font-size="10" fill="var(--good)">Total ${esc(fmt(total))}</text>`;
+  const p=pts.map(([k,v])=>`${x(parseDay(k).getTime()).toFixed(1)},${y(v).toFixed(1)}`);
+  g+=`<polygon points="${L},${y(0)} ${p.join(" ")} ${x(t1).toFixed(1)},${y(0)}" fill="var(--rail)" opacity=".14"/><polyline points="${p.join(" ")}" fill="none" stroke="var(--rail)" stroke-width="2"/><circle cx="${x(t1)}" cy="${y(pts[pts.length-1][1])}" r="4" fill="var(--accent)"/>`;
+  [pts[0][0],pts[pts.length-1][0]].forEach((k,i)=>{g+=`<text x="${i?W-R:L}" y="${H-8}" text-anchor="${i?"end":"start"}" font-size="10" fill="var(--muted)">${esc(fmtDate(k))}</text>`});
+  return`<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Progresso acumulado">${g}</svg></div>`;
+}
+
+function renderPainel(m){
+  const secs=Object.values(m.secs);const farm=secs.filter(s=>s.av&&s.farm>0);
+  const best=farm.slice().sort((a,b)=>b.farm-a.farm).slice(0,10);const worst=farm.slice().sort((a,b)=>a.farm-b.farm).slice(0,10);
+  const toMax=m.max-m.avg;
+  const objLine=!Number.isFinite(m.daysLeft)?"Sem data definida":m.daysLeft<=0?`Ultrapassado há ${fmt(-m.daysLeft)} dias`:`${fmt(m.daysLeft)} dias restantes`;
+  const regions=Object.values(m.regions);
+  const rankList=list=>list.length?`<ol class="rank">${list.map((s,i)=>`<li><span class="n">${i+1}</span><button class="linkbtn" data-goto="${esc(s.id)}">${esc(secLabel(s.id))}</button><span class="num">${fmt(s.farm)}</span></li>`).join("")}</ol>`:'<div class="empty">Desbloqueia zonas para ver onde compensa carregar.</div>';
+  $("#v-painel").innerHTML=`
+  <div class="kpis">
+    <div class="kpi hero"><span class="eyebrow">Concluído</span><span class="v">${pct(m.pct)}</span><span class="s"><span class="num">${fmt(m.done)}</span> de <span class="num">${fmt(m.req)}</span> itens</span><span class="bar"><i style="width:${(m.pct*100).toFixed(2)}%"></i></span></div>
+    <div class="kpi"><span class="eyebrow">Faltam (total)</span><span class="v">${fmt(m.left)}</span><span class="s">${fmt(m.nCities-m.nDone)} de ${fmt(m.nCities)} cidades por completar</span></div>
+    <div class="kpi"><span class="eyebrow">Faltam (desbloqueado)</span><span class="v">${fmt(m.availLeft)}</span><span class="s">${pct(m.availPct)} feito · ${fmt(m.nUnlocked)} de ${fmt(m.nSecs)} zonas</span></div>
+    <div class="kpi"><span class="eyebrow">Hoje</span><span class="v">${fmt(m.todayVal)}</span><span class="s">${fmt2(m.todayVal/m.cap)} cargas</span></div>
+    <div class="kpi"><span class="eyebrow">Média diária</span><span class="v">${fmt1(m.avg)}</span><span class="s">${fmt(m.dayVals.length)} ${m.dayVals.length===1?"dia":"dias"} com entregas</span></div>
+    <div class="kpi"><span class="eyebrow">Máximo diário</span><span class="v">${fmt(m.max)}</span><span class="s">${Number.isFinite(toMax)?"+"+fmt(toMax)+" face à média":"—"}</span></div>
+  </div>
+  <div class="grid">
+    <div class="panel wide"><h2>Entregas por dia <span class="muted" style="font-weight:400">· últimos 60 dias com entregas</span></h2>${bars(m.dayVals,m.avg)}</div>
+    <div class="panel">
+      <h2>Objetivo e ritmo</h2>
+      <dl class="dl">
+        <dt>Data objetivo</dt><dd>${S.state.set.objective?esc(fmtDate(S.state.set.objective)):"—"}</dd>
+        <dt>Estado</dt><dd>${esc(objLine)}</dd>
+        <dt>Objetivo diário</dt><dd>${Number.isFinite(m.dailyNeed)?fmt(Math.ceil(m.dailyNeed))+" itens":"—"}</dd>
+        <dt>Cargas por dia para o objetivo</dt><dd>${Number.isFinite(m.dailyNeed)?fmt2(m.dailyNeed/m.cap):"—"}</dd>
+        <dt>Cargas por dia ao ritmo médio</dt><dd>${fmt2(m.avg/m.cap)}</dd>
+        <dt>Distância ao máximo</dt><dd>${Number.isFinite(toMax)?fmt(toMax)+" itens · "+fmt2(toMax/m.cap)+" cargas":"—"}</dd>
+        <dt>Cargas para terminar o desbloqueado</dt><dd>${fmt1(m.availLeft/m.cap)}</dd>
+        <dt>Fim previsto ao ritmo médio</dt><dd>${m.finish?esc(fmtDate(m.finish))+" ("+fmt(m.daysToFinish)+" dias)":"—"}</dd>
+      </dl>
+      <form class="edit" id="setForm">
+        <label class="f" for="setCap">Capacidade (itens por carga)<input id="setCap" type="number" min="1" step="1" value="${esc(S.state.set.capacity)}"></label>
+        <label class="f" for="setObj">Data objetivo<input id="setObj" type="date" value="${esc(S.state.set.objective)}"></label>
+        <button class="pri" type="submit">Guardar</button>
+      </form>
+    </div>
+    <div class="panel"><h2>Progresso acumulado</h2>${cumul(m.dayVals,m.req)}<p class="note">Linha verde: total de itens pedidos em todas as cidades.</p></div>
+    <div class="panel"><h2>Melhores zonas para carregar</h2>${rankList(best)}<p class="note">Soma do que falta entregar, nas zonas desbloqueadas, dos recursos que se carregam em cada zona.</p></div>
+    <div class="panel"><h2>Piores zonas para carregar</h2>${rankList(worst)}</div>
+    <div class="panel wide" id="zonas">
+      <h2>Zonas desbloqueadas e progresso</h2>
+      <p class="note" style="margin:-6px 0 14px">Marca a caixa de cada zona que já desbloqueaste no jogo. Só as zonas marcadas contam para "desbloqueado" e para as zonas a carregar.</p>
+      <div class="regions">${regions.map(r=>`<div class="region"><h3><span>${esc(r.name)}</span><span class="num">${pct(r.done/r.req)}</span></h3>
+        ${r.secs.slice().sort((a,b)=>a.section<b.section?-1:1).map(s=>`<div class="secrow ${s.av?"":"locked"}"><input type="checkbox" id="un-${esc(s.id)}" data-unlock="${esc(s.id)}" ${s.av?"checked":""} aria-label="${esc(secLabel(s.id))} desbloqueada"><button class="linkbtn" data-goto="${esc(s.id)}">${esc(s.section)}</button><span class="bar ${s.left<=0?"done":""}"><i style="width:${(s.done/s.req*100).toFixed(1)}%"></i></span><span class="num" style="text-align:right">${fmt(Math.floor(s.done/s.req*100))}%</span></div>`).join("")}</div>`).join("")}</div>
+    </div>
+  </div>`;
+  $("#setForm").onsubmit=e=>{e.preventDefault();const cap=Math.max(1,Math.round(Number($("#setCap").value)||615));const obj=$("#setObj").value||"";commit(s=>{s.set={capacity:cap,objective:obj,t:Date.now()}},"Definições guardadas.")};
+  $("#v-painel").querySelectorAll("[data-goto]").forEach(b=>b.onclick=()=>gotoSection(b.dataset.goto));
+  $("#v-painel").querySelectorAll("[data-unlock]").forEach(b=>b.onchange=()=>setUnlock(b.dataset.unlock,b.checked));
+}
+function setUnlock(sec,v){commit(s=>{s.un[sec]={v,t:Date.now()}},v?`${secLabel(sec)} desbloqueada`:`${secLabel(sec)} bloqueada`)}
+function gotoSection(id){const c=S.cat.cities.find(x=>x.sec===id);if(!c)return;S.reg.region=c.region;S.reg.section=id;S.reg.q="";S.reg.open=null;location.hash="#registar";render();scrollTo(0,0)}
+
+function renderRegistar(m){
+  const cat=S.cat;const r=S.reg;const regionsList=[...new Set(cat.cities.map(c=>c.region))];
+  if(!r.region)r.region=regionsList[0];
+  const secsIn=[...new Set(cat.cities.filter(c=>c.region===r.region).map(c=>c.sec))];
+  if(!r.section||!secsIn.includes(r.section))r.section=secsIn[0];
+  const q=r.q.trim().toLowerCase();
+  let list=q?cat.cities.filter(c=>c.city.toLowerCase().includes(q)||c.item.toLowerCase().includes(q)):cat.cities.filter(c=>c.sec===r.section);
+  if(r.pending)list=list.filter(c=>cityDone(c)<c.req);
+  list=list.map(c=>({c,d:cityDone(c),av:unlocked(c.sec)})).sort((a,b)=>(b.av-a.av)||((b.c.req-b.d)-(a.c.req-a.d))||a.c.city.localeCompare(b.c.city));
+  const s=m.secs[r.section];const secLocked=!q&&!s.av;
+  const regLeft=reg=>Object.values(m.secs).filter(x=>x.region===reg).reduce((a,x)=>a+x.left,0);
+  $("#v-registar").innerHTML=`
+  <div class="filters">
+    <label class="f" for="q" style="flex:1 1 220px">Procurar cidade ou recurso em todas as zonas<input id="q" type="search" placeholder="ex.: Kinshasa, Poutine" value="${esc(r.q)}"></label>
+    <label class="f" for="pend">Mostrar<select id="pend"><option value="1" ${r.pending?"selected":""}>Só por completar</option><option value="0" ${r.pending?"":"selected"}>Todas</option></select></label>
+  </div>
+  ${q?"":`<div class="chips" role="group" aria-label="Região">${regionsList.map(g=>`<button class="chip" data-reg="${esc(g)}" aria-pressed="${g===r.region}">${esc(g)}<span class="c">${fmt(regLeft(g))}</span></button>`).join("")}</div>
+  <div class="chips" role="group" aria-label="Zona">${secsIn.map(id=>{const x=m.secs[id];return`<button class="chip ${x.av?"":"locked"}" data-sec="${esc(id)}" aria-pressed="${id===r.section}">${x.av?"":"🔒 "}${esc(x.section)}<span class="c">${fmt(x.nDone)}/${fmt(x.n)}</span></button>`}).join("")}</div>
+  <div class="panel" style="margin-bottom:10px"><div class="meterhead"><strong>${esc(secLabel(r.section))}${s.av?"":' <span class="pill lock">Bloqueada</span>'}</strong><span class="num">${fmt(s.done)} / ${fmt(s.req)} · faltam ${fmt(s.left)}</span></div><span class="bar ${s.left<=0?"done":""}"><i style="width:${(s.done/s.req*100).toFixed(1)}%"></i></span>
+    ${secLocked?`<div class="edit"><span class="muted" style="flex:1 1 220px">Esta zona está bloqueada. Desbloqueia-a quando a tiveres no jogo para registar entregas.</span><button class="pri" id="unlockHere">Desbloquear ${esc(secLabel(r.section))}</button></div>`:""}</div>`}
+  <div class="list">${list.length?list.map(x=>rowHtml(x.c,x.d,x.av,!!q)).join(""):`<div class="empty">${q?"Nenhuma cidade ou recurso corresponde à pesquisa.":"Todas as cidades desta zona estão completas. Escolhe \"Todas\" para as ver."}</div>`}</div>
+  <p class="note">Toca numa cidade para registar uma entrega. Cada registo fica no histórico com data e hora.</p>`;
+  const qi=$("#q");qi.oninput=()=>{r.q=qi.value;r.open=null;const p=qi.selectionStart;render();const n=$("#q");n.focus();try{n.setSelectionRange(p,p)}catch(e){}};
+  $("#pend").onchange=e=>{r.pending=e.target.value==="1";render()};
+  const uh=$("#unlockHere");if(uh)uh.onclick=()=>setUnlock(r.section,true);
+  document.querySelectorAll("[data-reg]").forEach(b=>b.onclick=()=>{r.region=b.dataset.reg;r.section=null;r.open=null;render()});
+  document.querySelectorAll("[data-sec]").forEach(b=>b.onclick=()=>{r.section=b.dataset.sec;r.open=null;render()});
+  document.querySelectorAll(".rowhead").forEach(b=>b.onclick=()=>{r.open=r.open===b.dataset.key?null:b.dataset.key;render();const i=document.getElementById("amt");if(i&&!i.disabled)i.focus()});
+  const ed=document.querySelector(".editor");if(ed)bindEditor(ed);
+}
+function rowHtml(c,d,av,showSec){
+  const left=c.req-d;const open=S.reg.open===c.key;const done=left<=0;const ok=av&&!done;
+  return`<div class="row ${done?"isdone":""} ${av?"":"islocked"}"><button class="rowhead" data-key="${esc(c.key)}" aria-expanded="${open}">
+    <span class="city">${esc(c.city)}${done?'<span class="pill ok">Feito</span>':""}${av?"":'<span class="pill lock">Bloqueada</span>'}${showSec?`<small>${esc(secLabel(c.sec))}</small>`:""}</span>
+    <span class="item">${esc(c.item)}</span>
+    <span class="bar ${done?"done":""}"><i style="width:${(d/c.req*100).toFixed(1)}%"></i></span>
+    <span class="qty">${fmt(d)}/${fmt(c.req)}</span></button>
+    ${open?`<form class="editor" data-key="${esc(c.key)}">
+      ${av?"":`<span class="muted" style="flex:1 1 100%">Zona bloqueada. <button type="button" class="ghost" data-act="unlock">Desbloquear ${esc(secLabel(c.sec))}</button></span>`}
+      <label class="f" for="amt">Entregar agora (faltam ${fmt(left)})<input id="amt" type="number" min="1" max="${left}" step="1" inputmode="numeric" placeholder="${Math.min(left,S.state.set.capacity)}" ${ok?"":"disabled"}></label>
+      <button class="pri" type="submit" ${ok?"":"disabled"}>Registar entrega</button>
+      <button type="button" data-act="complete" ${ok?"":"disabled"}>Completar (+${fmt(left)})</button>
+      <label class="f" for="tot">Corrigir total<input id="tot" type="number" min="0" max="${c.req}" step="1" value="${d}" ${av?"":"disabled"}></label>
+      <button type="button" class="ghost" data-act="settotal" ${av?"":"disabled"}>Guardar total</button>
+    </form>`:""}</div>`;
+}
+function bindEditor(ed){
+  const c=S.byKey.get(ed.dataset.key);if(!c)return;
+  ed.onsubmit=e=>{e.preventDefault();const i=$("#amt");const v=Math.round(Number(i.value)||Number(i.placeholder)||0);if(v<=0)return toast("Indica a quantidade entregue.");addEntry(c,Math.min(v,c.req-cityDone(c)),false)};
+  const q=a=>ed.querySelector(`[data-act="${a}"]`);
+  q("complete").onclick=()=>addEntry(c,c.req-cityDone(c),false);
+  q("settotal").onclick=()=>{const v=Math.max(0,Math.min(c.req,Math.round(Number($("#tot").value))));if(Number.isFinite(v))addEntry(c,v-cityDone(c),true)};
+  const u=q("unlock");if(u)u.onclick=()=>setUnlock(c.sec,true);
+}
+function addEntry(c,delta,isFix){
+  if(!delta)return;const willFinish=cityDone(c)+delta>=c.req;
+  commit(s=>{const e={i:newId(),t:Date.now(),s:c.sec,c:c.city,d:delta};if(isFix)e.k="fix";s.log.push(e)},
+    isFix?`${c.city}: total corrigido para ${fmt(cityDone(c)+delta)}`:`${c.city}: +${fmt(delta)} ${c.item}`);
+  if(willFinish){S.reg.open=null;render()}
+}
+
+function renderRecursos(m){
+  const R=S.res;let rows=Object.values(m.items);const q=R.q.trim().toLowerCase();if(q)rows=rows.filter(r=>r.item.toLowerCase().includes(q));
+  const val=(r,k)=>k==="item"?r.item:k==="pct"?r.done/r.req:r[k];
+  rows.sort((a,b)=>{const va=val(a,R.sort),vb=val(b,R.sort);return(va<vb?-1:va>vb?1:0)*R.dir||a.item.localeCompare(b.item)});
+  const totLeft=rows.reduce((a,r)=>a+r.availLeft,0);
+  const th=(k,l)=>`<th aria-sort="${R.sort===k?(R.dir<0?"descending":"ascending"):"none"}"><button class="linkbtn" data-sort="${k}">${l}${R.sort===k?(R.dir<0?" ↓":" ↑"):""}</button></th>`;
+  $("#v-recursos").innerHTML=`
+  <div class="filters"><label class="f" for="rq" style="flex:1 1 220px">Filtrar recurso<input id="rq" type="search" value="${esc(R.q)}" placeholder="ex.: Micro Processor"></label>
+  <span class="muted" style="padding-bottom:8px">${fmt(rows.length)} recursos · ${fmt(totLeft)} itens por entregar nas zonas desbloqueadas</span></div>
+  <div class="tablewrap"><table><thead><tr>${th("item","Recurso")}${th("done","Entregue")}${th("req","Pedido")}${th("left","Falta")}${th("availLeft","Desbloq.")}${th("pct","%")}${TIERS.map(t=>`<th title="Cidades desbloqueadas por completar que pedem ${t}">×${t}</th>`).join("")}<th style="text-align:left">Onde carregar</th></tr></thead>
+  <tbody>${rows.map(r=>`<tr><td>${esc(r.item)}</td><td>${fmt(r.done)}</td><td>${fmt(r.req)}</td><td class="${r.left?"":"z"}">${fmt(r.left)}</td><td class="${r.availLeft?"":"z"}"><strong>${fmt(r.availLeft)}</strong></td><td>${pct(r.done/r.req)}</td>${TIERS.map(t=>`<td class="${r.tiers[t]?"":"z"}">${r.tiers[t]||0}</td>`).join("")}<td class="l">${r.producers.length?r.producers.map(p=>unlocked(p)?esc(secLabel(p)):`<span class="z">${esc(secLabel(p))}</span>`).join(", "):"—"}</td></tr>`).join("")}</tbody></table></div>
+  <p class="note">"Desbloq." conta só as cidades das zonas desbloqueadas. As colunas ×1000 a ×25 contam essas cidades ainda por completar, pelo tamanho do pedido. Em "Onde carregar", as zonas a cinzento ainda estão bloqueadas.</p>`;
+  const rq=$("#rq");rq.oninput=()=>{R.q=rq.value;const p=rq.selectionStart;render();const n=$("#rq");n.focus();try{n.setSelectionRange(p,p)}catch(e){}};
+  document.querySelectorAll("[data-sort]").forEach(b=>b.onclick=()=>{const k=b.dataset.sort;if(R.sort===k)R.dir*=-1;else{R.sort=k;R.dir=k==="item"?1:-1}render()});
+}
+
+function renderHistorico(m){
+  const H=S.hist;const q=H.q.trim().toLowerCase();
+  let entries=S.state.log.slice().reverse();
+  if(q)entries=entries.filter(e=>{const c=S.byKey.get(e.s+"|"+e.c);return e.c.toLowerCase().includes(q)||secLabel(e.s).toLowerCase().includes(q)||(c&&c.item.toLowerCase().includes(q))});
+  const groups=new Map();for(const e of entries){const k=dayKey(e.t);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(e)}
+  const keys=[...groups.keys()];const shown=keys.slice(0,H.limit);
+  $("#v-historico").innerHTML=`
+  <div class="filters"><label class="f" for="hq" style="flex:1 1 220px">Filtrar por cidade, recurso ou zona<input id="hq" type="search" value="${esc(H.q)}"></label>
+  <span class="muted" style="padding-bottom:8px">${fmt(S.state.log.length)} ${S.state.log.length===1?"registo":"registos"} · ${fmt(keys.length)} ${keys.length===1?"dia":"dias"}</span></div>
+  <div class="panel">${shown.length?shown.map(k=>{const list=groups.get(k);const tot=list.filter(e=>!S.state.rm[e.i]).reduce((a,e)=>a+e.d,0);
+    return`<div class="day"><div class="dayhead"><strong>${esc(fmtDate(k))}</strong><span class="num">${fmt(tot)} itens · ${fmt2(tot/m.cap)} cargas</span></div><ul class="log">${list.map(e=>{const c=S.byKey.get(e.s+"|"+e.c);const rm=!!S.state.rm[e.i];
+      return`<li class="${rm?"removed":""}"><time>${esc(fmtTime(e.t))}</time><span class="what"><strong>${esc(e.c)}</strong>${e.k==="fix"?'<span class="pill fix">Correção</span>':""}${rm?'<span class="pill">Anulado</span>':""} <span class="muted">· ${esc(c?c.item:"?")} · ${esc(secLabel(e.s))}</span></span><span class="num">${e.d>0?"+":""}${fmt(e.d)}</span><button class="ghost" data-${rm?"redo":"undo"}="${esc(e.i)}">${rm?"Repor":"Anular"}</button></li>`}).join("")}</ul></div>`}).join(""):'<div class="empty">Ainda não há registos. Cada entrega que registares fica aqui, com data e hora.</div>'}
+  ${keys.length>H.limit?`<div class="edit"><button id="more">Mostrar mais dias</button></div>`:""}</div>`;
+  const hq=$("#hq");hq.oninput=()=>{H.q=hq.value;const p=hq.selectionStart;render();const n=$("#hq");n.focus();try{n.setSelectionRange(p,p)}catch(e){}};
+  const mo=$("#more");if(mo)mo.onclick=()=>{H.limit+=30;render()};
+  document.querySelectorAll("[data-undo]").forEach(b=>b.onclick=()=>commit(s=>{s.rm[b.dataset.undo]=Date.now()},"Registo anulado."));
+  document.querySelectorAll("[data-redo]").forEach(b=>b.onclick=()=>commit(s=>{delete s.rm[b.dataset.redo]},"Registo reposto."));
+}
+
+/* ---------- sincronização com GitHub Gist ---------- */
+function renderSync(){
+  const token=lsGet(LS.token),gist=lsGet(LS.gist);const s=S.sync;
+  $("#v-sync").innerHTML=`<div class="grid" style="margin-top:16px">
+  <div class="panel">
+    <h2>Sincronizar com o GitHub</h2>
+    ${token?`<dl class="dl"><dt>Estado</dt><dd>${esc(s.status==="error"?"Erro":s.busy?"A sincronizar":s.lastOk?"Sincronizado às "+fmtTime(s.lastOk):"A ligar")}</dd><dt>Gist</dt><dd>${gist?`<a href="https://gist.github.com/${esc(gist)}" target="_blank" rel="noopener"><code>${esc(gist.slice(0,10))}…</code></a>`:"—"}</dd><dt>Registos</dt><dd>${fmt(S.state.log.length)}</dd></dl>
+      ${s.status==="error"?`<p class="note" style="color:var(--bad)">${esc(s.msg)}</p>`:""}
+      <div class="edit"><button class="pri" id="syncNow">Sincronizar agora</button><button class="ghost" id="disconnect">Desligar este dispositivo</button></div>
+      <p class="note">Desligar apaga o token deste browser. O progresso continua guardado no Gist e neste browser.</p>`
+    :`<p>O progresso fica num Gist privado da tua conta GitHub. Em cada dispositivo colas o mesmo token uma vez e a página encontra o Gist sozinha.</p>
+      <form id="connect" class="edit" style="flex-direction:column;align-items:stretch">
+        <label class="f" for="tok">Token do GitHub (permissão Gists: leitura e escrita)<input id="tok" class="wide" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_… ou ghp_…" required></label>
+        <label class="f" for="gid">ID do Gist (opcional, a página procura-o)<input id="gid" class="wide" type="text" autocomplete="off" spellcheck="false" placeholder="deixa vazio na primeira vez"></label>
+        <div><button class="pri" type="submit">Ligar e sincronizar</button></div>
+      </form>
+      ${s.status==="error"?`<p class="note" style="color:var(--bad)">${esc(s.msg)}</p>`:""}`}
+  </div>
+  <div class="panel">
+    <h2>Como criar o token</h2>
+    <ol class="steps">
+      <li>No GitHub abre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens → Generate new token</a>.</li>
+      <li>Nome: <code>Tiny Rails Tracker</code>. Expiração: a que preferires (quando expirar, crias outro e colas aqui).</li>
+      <li>Em <em>Permissions → Account permissions</em>, põe <strong>Gists</strong> em <strong>Read and write</strong>. Não precisa de mais nada.</li>
+      <li>Gera o token, copia-o e cola-o aqui. Faz o mesmo em cada dispositivo (podes guardar o token no teu gestor de passwords).</li>
+    </ol>
+    <p class="note">O token fica guardado só neste browser e só dá acesso aos teus Gists.</p>
+  </div>
+  <div class="panel">
+    <h2>Cópia de segurança</h2>
+    <p class="muted" style="margin-top:0">Exporta todo o progresso (registos, zonas e definições) num ficheiro JSON, ou importa um ficheiro exportado. Importar junta os registos aos atuais, sem apagar nada.</p>
+    <div class="edit"><button id="exp">Exportar JSON</button><label class="btn" for="imp">Importar JSON</label><input id="imp" type="file" accept="application/json,.json" hidden></div>
+  </div>
+  <div class="panel">
+    <h2>Recomeçar do zero</h2>
+    <p class="muted" style="margin-top:0">Apaga todos os registos, zonas desbloqueadas e definições, neste dispositivo e no Gist.</p>
+    ${S.confirmReset?`<div class="confirm"><strong>Tens a certeza? Isto não se pode desfazer.</strong><button class="danger" id="resetYes">Apagar tudo</button><button class="ghost" id="resetNo">Cancelar</button></div>`:`<div class="edit"><button class="danger" id="reset">Recomeçar do zero</button></div>`}
+  </div></div>`;
+  const f=$("#connect");if(f)f.onsubmit=e=>{e.preventDefault();const t=$("#tok").value.trim();const g=$("#gid").value.trim();if(!t)return;lsSet(LS.token,t);lsSet(LS.gist,g||null);S.sync.status="idle";S.sync.msg="";pull(true)};
+  const sn=$("#syncNow");if(sn)sn.onclick=()=>pull(true);
+  const dc=$("#disconnect");if(dc)dc.onclick=()=>{lsSet(LS.token,null);lsSet(LS.gist,null);S.sync={status:"local",msg:"",busy:false,pending:false,lastOk:0};render();toast("Este dispositivo foi desligado do GitHub.")};
+  $("#exp").onclick=()=>{const blob=new Blob([JSON.stringify(S.state,null,1)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tinyrails-progresso-"+dayKey(Date.now())+".json";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
+  $("#imp").onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const x=normalize(JSON.parse(await file.text()));const before=S.state.log.length;commit(s=>{const mm=merge(s,x);Object.assign(s,mm)});toast(`Importados ${fmt(S.state.log.length-before)} registos novos.`)}catch(err){toast("Esse ficheiro não é uma exportação válida.")}};
+  const rs=$("#reset");if(rs)rs.onclick=()=>{S.confirmReset=true;render()};
+  const rn=$("#resetNo");if(rn)rn.onclick=()=>{S.confirmReset=false;render()};
+  const ry=$("#resetYes");if(ry)ry.onclick=()=>{S.confirmReset=false;S.state=emptyState(Date.now());saveLocal();S.derived=null;render();schedulePush(0);toast("Progresso apagado. Começas do zero.")};
+}
+
+let pushTimer=null,pollTimer=null;
+function gh(path,opt={}){const token=lsGet(LS.token);return fetch(API+path,Object.assign({},opt,{headers:Object.assign({"Accept":"application/vnd.github+json","Authorization":"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28"},opt.body?{"Content-Type":"application/json"}:{})}))}
+function ghError(r){if(r.status===401)return"O token não é válido ou expirou. Desliga este dispositivo e cola um token novo.";
+  if(r.status===403||r.status===429)return"O GitHub recusou o pedido (limite de pedidos ou permissões). Confirma que o token tem Gists em Read and write.";
+  if(r.status===404)return"Não encontrei o Gist. Confirma o ID ou deixa o campo vazio para a página o procurar.";return"O GitHub respondeu com erro "+r.status+"."}
+async function findOrCreateGist(){
+  for(let page=1;page<=5;page++){const r=await gh(`/gists?per_page=100&page=${page}`);if(!r.ok)throw ghError(r);const list=await r.json();
+    const hit=list.find(g=>g.files&&g.files[FILE]);if(hit)return hit.id;if(list.length<100)break}
+  const r=await gh("/gists",{method:"POST",body:JSON.stringify({description:"Tiny Rails Tracker: progresso",public:false,files:{[FILE]:{content:JSON.stringify(emptyState())}}})});
+  if(!r.ok)throw ghError(r);return(await r.json()).id;
+}
+async function readGist(id){
+  const r=await gh("/gists/"+id);if(!r.ok)throw ghError(r);const g=await r.json();const f=g.files&&g.files[FILE];
+  if(!f)return emptyState();let text=f.content;
+  if(f.truncated){const rr=await fetch(f.raw_url);if(!rr.ok)throw"Não consegui ler o ficheiro completo do Gist.";text=await rr.text()}
+  try{return normalize(JSON.parse(text))}catch(e){throw"O ficheiro no Gist não é JSON válido."}
+}
+async function writeGist(id,state){const r=await gh("/gists/"+id,{method:"PATCH",body:JSON.stringify({files:{[FILE]:{content:JSON.stringify(state)}}})});if(!r.ok)throw ghError(r)}
+async function syncOnce(push){
+  if(!lsGet(LS.token))return;if(S.sync.busy){S.sync.pending=S.sync.pending||push;return}
+  S.sync.busy=true;renderSyncBadge();
+  try{
+    let id=lsGet(LS.gist);if(!id){id=await findOrCreateGist();lsSet(LS.gist,id)}
+    const remote=await readGist(id);
+    const next=merge(S.state,remote);
+    if(!sameState(next,remote))await writeGist(id,next);
+    if(!sameState(next,S.state)){S.state=next;saveLocal();S.derived=null}
+    S.sync.status="ok";S.sync.msg="";S.sync.lastOk=Date.now();lsSet(LS.last,String(S.sync.lastOk));
+  }catch(err){S.sync.status="error";S.sync.msg=typeof err==="string"?err:"Sem ligação ao GitHub. As alterações ficam guardadas neste browser e sincronizam quando voltar a ligação.";S.sync.pending=true}
+  finally{S.sync.busy=false;const again=S.sync.pending&&S.sync.status!=="error";S.sync.pending=S.sync.status==="error";render();if(again)schedulePush(500)}
+}
+function schedulePush(ms){if(!lsGet(LS.token))return;S.sync.pending=true;renderSyncBadge();clearTimeout(pushTimer);pushTimer=setTimeout(()=>syncOnce(true),ms==null?1500:ms)}
+function pull(showToast){syncOnce(false).then(()=>{if(showToast&&S.sync.status==="ok")toast("Sincronizado com o GitHub.")})}
+
+/* ---------- arranque ---------- */
+async function boot(){
+  try{const raw=lsGet(LS.state);if(raw)S.state=normalize(JSON.parse(raw))}catch(e){S.state=emptyState()}
+  try{const r=await fetch("catalog.json",{cache:"no-cache"});const j=await r.json();
+    S.cat={cities:j.cities.map(([sec,region,section,city,item,req])=>({key:sec+"|"+city,sec,region,section,city,item,req})),produces:j.produces};
+    for(const c of S.cat.cities)S.byKey.set(c.key,c)}
+  catch(e){$("#v-painel").innerHTML='<p class="empty">Não consegui carregar o catálogo de cidades (catalog.json). Confirma que o ficheiro está na mesma pasta que esta página.</p>';return}
+  window.addEventListener("hashchange",()=>{render();scrollTo(0,0)});
+  render();
+  if(lsGet(LS.token)){pull(false);pollTimer=setInterval(()=>{if(document.visibilityState==="visible")syncOnce(false)},60000)}
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&lsGet(LS.token))syncOnce(false)});
+  window.addEventListener("online",()=>{if(lsGet(LS.token))syncOnce(true)});
+  window.addEventListener("storage",e=>{if(e.key===LS.state&&e.newValue){try{S.state=merge(S.state,normalize(JSON.parse(e.newValue)));S.derived=null;render()}catch(err){}}});
+}
+boot();
+})();
+</script>
+</body>
+</html>
